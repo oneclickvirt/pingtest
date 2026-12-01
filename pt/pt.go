@@ -329,6 +329,19 @@ func pingInternationalTest(order model.PingSort) string {
 	return formatPingServers(processWithLimitedConcurrency(targets, model.MaxConcurrency), order)
 }
 
+// FormatICMPLatencies renders context-aware probes in the legacy Ping table.
+func FormatICMPLatencies(results []ICMPResult, order model.PingSort) string {
+	servers := make([]*model.Server, 0, len(results))
+	for _, result := range results {
+		latency := result.Mean
+		if result.Received == 0 || latency.Milliseconds() == 0 {
+			latency = 9999 * time.Millisecond
+		}
+		servers = append(servers, &model.Server{Name: result.Target.Name, Avg: latency})
+	}
+	return formatPingServers(servers, order)
+}
+
 func formatPingServers(allServers []*model.Server, order model.PingSort) string {
 	if order != model.PingSortName {
 		order = model.PingSortLatency

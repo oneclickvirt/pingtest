@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"net"
 	"sort"
 	"strings"
 	"sync"
@@ -103,19 +104,30 @@ func probeICMPTarget(ctx context.Context, target ICMPTarget, count int, timeout 
 	}
 	probeCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	pinger, err := probing.NewPinger(target.Host)
+	network := "ip"
+	switch strings.ToLower(target.IPVersion) {
+	case "ipv4":
+		network = "ip4"
+	case "ipv6":
+		network = "ip6"
+	}
+	addresses, err := net.DefaultResolver.LookupIP(probeCtx, network, target.Host)
 	if err != nil {
+		if probeCtx.Err() != nil {
+			return icmpContextResult(target, count, probeCtx.Err())
+		}
 		result.Error = err.Error()
 		return result
 	}
+	if len(addresses) == 0 {
+		result.Error = "no address for requested IP version"
+		return result
+	}
+	pinger := probing.New(target.Host)
+	pinger.SetIPAddr(&net.IPAddr{IP: addresses[0]})
 	pinger.Count = count
 	pinger.Timeout = timeout
 	pinger.SetPrivileged(false)
-	if strings.EqualFold(target.IPVersion, "ipv4") {
-		pinger.SetNetwork("ip4")
-	} else if strings.EqualFold(target.IPVersion, "ipv6") {
-		pinger.SetNetwork("ip6")
-	}
 	if err := pinger.RunWithContext(probeCtx); err != nil && probeCtx.Err() != nil {
 		result.Status = icmpContextStatus(probeCtx.Err())
 		result.Error = probeCtx.Err().Error()

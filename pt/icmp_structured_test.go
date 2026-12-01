@@ -44,3 +44,11 @@ func TestDurationPercentile(t *testing.T) {
 		t.Fatalf("p95 = %s", got)
 	}
 }
+
+func TestIPv6ProbeRejectsIPv4LiteralBeforeSending(t *testing.T) {
+	target := ICMPTarget{Host: "127.0.0.1", IPVersion: "ipv6"}
+	result := probeICMPTarget(context.Background(), target, 1, time.Second)
+	if result.Status != "unavailable" || result.Received != 0 || result.Error == "" {
+		t.Fatalf("IPv6 probe accepted IPv4 target: %+v", result)
+	}
+}
